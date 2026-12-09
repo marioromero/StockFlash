@@ -1,5 +1,5 @@
 """Frozen historical gate definitions; inspect individual plans via sf_verify.
-New gate definitions will use the declarative registry in a subsequent migration.
+New packet plans are declared in their approved Feature Packet.
 """
 from __future__ import annotations
 

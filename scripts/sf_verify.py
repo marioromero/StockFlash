@@ -445,20 +445,23 @@ def main() -> int:
     args = ap.parse_args()
 
     packet = args.packet.strip().upper()
-    if packet not in GATES_BY_PACKET:
-        print(f"FAIL: packet sin gates definidos: {packet}. Definir en GATES_BY_PACKET antes de verificar.")
+    try:
+        from sf_gate_plan import resolve_plan
+        gates = resolve_plan(packet, ROOT, GATES_BY_PACKET)
+    except (OSError, ValueError) as exc:
+        print(f"FAIL: GATE_PLAN_INVALID: {exc}")
         return 1
     if args.describe_plan or args.show_gate is not None:
         if args.no_build or args.reuse_evidence:
             ap.error("plan lookup cannot be combined with execution flags")
-        return describe_plan(GATES_BY_PACKET[packet], args.show_gate)
+        return describe_plan(gates, args.show_gate)
 
     # Phase B: enforce complete test coverage and remove future redundant
     # FINAL-gate plans. This validates first; it NEVER silently skips a gate.
     # Historic approved packets remain byte-for-byte unchanged.
     try:
         from sf_gate_policy import check_final_plan
-        plan_errors = check_final_plan(packet, GATES_BY_PACKET[packet], ROOT)
+        plan_errors = check_final_plan(packet, gates, ROOT)
     except Exception:
         print("FAIL: PHASE_B_GATE_PLAN_UNVERIFIABLE; no gates were skipped.")
         return 1
@@ -518,7 +521,7 @@ def main() -> int:
                     telemetry_span = started.get("span")
             except Exception:
                 telemetry_started = False
-        for gate in GATES_BY_PACKET[packet]:
+        for gate in gates:
             gid = gate["id"]
             print(f"== {gid} :: {' '.join(gate['cmd']) if gate['kind']=='shell' else 'serve-temporal + GET ' + gate.get('path', '/')}")
             if args.no_build and gid.startswith("G3-"):

@@ -3,7 +3,7 @@ description: Run the deterministic mandatory gates for one approved feature with
 agent: general
 ---
 
-For `$ARGUMENTS`, execute **once per candidate state**: `py -3 scripts/sf_verify.py $ARGUMENTS`. If no `GATES_BY_PACKET` definition exists, report GATES_FAIL and define required gates under approved scope rather than improvising or bypassing them.
+For `$ARGUMENTS`, execute **once per candidate state**: `py -3 scripts/sf_verify.py $ARGUMENTS`. The runner resolves historical definitions or the approved packet's declarative extras plus common gates. Missing/malformed new plans are GATES_FAIL; request correction of the approved packet rather than editing the runner or bypassing gates.
 
 This runner alone owns the formal GATES_PASS/FAIL evidence. It is not the independent reviewer, publisher or ChatGPT VERIFIED authority. All mandatory tests (including the full suite where declared), typecheck/build, contracts and security checks must run exactly as specified, never be replaced by prior stale reports. During coding, targeted tests are separate and not substitutes for final gate.
 
