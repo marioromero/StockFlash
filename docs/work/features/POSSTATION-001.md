@@ -1,6 +1,6 @@
 # POSSTATION-001 — POS stations and local device binding (P0)
 
-status: APPROVED
+status: VERIFIED
 approval_basis: existing_approved_contract_owner_delegation_2026-11-16
 new_business_decisions: NONE
 publication_mode: AUTO_GIT
@@ -25,3 +25,13 @@ After normal RESULT only, summarize available `sf_verify` and existing timeline 
 
 ## Hard guards
 No actual POS checkout/cart/tickets, sales/payments/cash_sessions, reservations, stock writes, commissions/reports, Fiscal/DTE/Woo, real browsers/devices beyond tests, real MariaDB, remote DB changes, .env/secrets access, unapproved schema, new cron/background jobs or deployment. Avoid technical owner questions; if commercial ambiguity blocks an action, isolate it and report. No force-reset/pull, safe sync once; max three correction rounds.
+
+## External technical closure — 2026-12-09
+status: VERIFIED_TECH
+published_sha: 173df95c639096a593dde05e2233eab127075bcf
+gates: 15/15 GATES_PASS, docs/work/POSSTATION-001-VERIFY-20261123-220309.md
+qa: APROBADO independent, docs/work/POSSTATION-001-REVIEW-20261124-2209.md (blob acd26f30bdf8a1b66dd5a0555d93cd8bb72e32f9)
+php: 988 tests / 10922 assertions
+ci: exact published SHA 45303327858 and 45303327880 SUCCESS
+scope: POS-02, CSH-02; 32 reviewed files; no migrations. MariaDB, real browsers/devices, actual installation and deployment NOT_RUN. No remote DB.
+editorial: HTML guide, roadmap and Markdown manual updated in same closure commit; require exact editorial CI before next handoff.

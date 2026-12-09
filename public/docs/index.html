@@ -68,6 +68,7 @@ details.accordion{border:1px solid var(--line);border-radius:9px;margin:9px 0;ba
     <details class="navgroup" open><summary>Inventario</summary><ul><li><a href="#inventario-stock">Consultar existencias por sucursal</a></li></ul></details>
     <details class="navgroup" open><summary>Clientes</summary><ul><li><a href="#clientes-gestion">Registrar y administrar clientes</a></li></ul></details>
     <details class="navgroup" open><summary>Vendedores</summary><ul><li><a href="#vendedores-gestion">Registrar y asignar vendedores</a></li></ul></details>
+    <details class="navgroup" open><summary>Estaciones POS</summary><ul><li><a href="#estaciones-pos">Administrar estaciones y vincular navegador</a></li></ul></details>
     <details class="navgroup" open><summary>Configuración</summary><ul>
       <li><a href="#comprobante">Ajustes de comprobante</a></li>
       <li><a href="#datos-comercio">Datos del comercio</a></li>
@@ -88,7 +89,7 @@ details.accordion{border:1px solid var(--line);border-radius:9px;margin:9px 0;ba
 <div class="hero"><div class="eyebrow">Aprende a tu ritmo</div><h1>Tu guía para usar StockFlash</h1>
 <p>Todo lo que necesitas para comenzar, explicado sin términos complicados. Elige un tema en el menú izquierdo o escribe lo que buscas. Abre las preguntas de cada sección para ver los detalles.</p>
 <div class="meta"><span class="pill verified">Acceso y sucursales verificados</span><span class="pill">Usuarios verificados técnicamente</span><span class="pill">Actualizada: 19-11-2026</span></div>
-<p id="search-status" role="status" aria-live="polite">29 temas disponibles.</p></div>
+<p id="search-status" role="status" aria-live="polite">30 temas disponibles.</p></div>
 <main id="manual">
 <section class="topic" id="bienvenida" data-keywords="introduccion comienzo que es stockflash primer uso ayuda"><div class="kicker">Primeros pasos</div><h2>¿Qué es StockFlash?</h2>
 <p>Es el sistema con el que podrás administrar las operaciones de tu negocio. Incluye una zona de administración y, a medida que se vayan incorporando funciones, módulos como punto de venta e inventario.</p>
@@ -305,6 +306,14 @@ details.accordion{border:1px solid var(--line);border-radius:9px;margin:9px 0;ba
 <details class="accordion"><summary>¿El porcentaje configurado genera comisiones?</summary><div class="answer">No. Actualmente solo se guarda el porcentaje, entre 0 y 100 con dos decimales. Los cálculos de comisión, la atribución de ventas, los reportes mensuales y las metas se implementarán junto con los módulos de venta y analítica.</div></details>
 <details class="accordion"><summary>¿Por qué no puedo ver o modificar ciertos vendedores?</summary><div class="answer">El acceso depende del permiso <code>sellers.manage</code>, del módulo habilitado, de las sucursales que tienes autorizadas y del estado de licencia. Los datos de otras sucursales no se muestran. En modo de licencia solo lectura puedes consultar, pero no crear ni modificar.</div></details>
 <div class="callout warn"><strong>Estado:</strong> SELLERS-001 técnicamente verificado: 15/15 controles, revisión independiente aprobada y CI 2/2. Quedan pendientes las pruebas reales de navegador y concurrencia MariaDB, además del sistema de ventas y los cálculos de comisiones. No implica despliegue comercial.</div>
+</section>
+<section class="topic" id="estaciones-pos" data-keywords="POSSTATION-001 estación estaciones POS caja dispositivo navegador token impresora vincular revocar sucursal">
+<div class="kicker">POS · POSSTATION-001</div><h2>Administrar estaciones POS y vincular un navegador</h2>
+<p>Una estación identifica el puesto de trabajo de una sucursal. Desde el panel principal, entra en <strong>Estaciones POS</strong> (<code>/settings/pos-stations</code>). Necesitas <code>settings.manage</code> en la sucursal correspondiente y el módulo POS habilitado.</p>
+<ol class="steps"><li>En <strong>Nueva estación POS</strong>, indica un código único, nombre, sucursal activa y perfil de impresora opcional (58 mm, 80 mm o A4). Pulsa <strong>Registrar estación</strong>. El código queda fijo y la estación nace activa, sin dispositivo vinculado.</li><li>Abre su ficha para consultar estado, editar nombre, perfil o sucursal dentro de tu alcance.</li><li>Desde el navegador que utilizará la estación, selecciona <strong>Vincular este navegador</strong> y confirma. La vinculación reemplaza la anterior; no es necesario copiar una clave.</li><li>Si cambias de navegador o equipo, usa <strong>Revocar dispositivo</strong> o vuelve a vincular el nuevo navegador. Desactivar la estación o cambiar su sucursal también invalida la vinculación.</li></ol>
+<details class="accordion"><summary>¿Qué significa que un dispositivo esté vinculado?</summary><div class="answer">Indica que existe una vinculación para la estación. La identificación usa una cookie protegida y una clave interna que no se muestra. No sustituye el inicio de sesión ni concede permisos; otro navegador necesita su propia vinculación. El perfil de impresora es una configuración, no una prueba de impresión.</div></details>
+<details class="accordion"><summary>¿Por qué no puedo registrar o vincular una estación?</summary><div class="answer">Comprueba que la sucursal y la estación estén activas, el módulo POS habilitado, tu permiso vigente y la licencia en modo escritura. Una estación inactiva no puede vincularse. Si el navegador perdió la cookie o la vinculación fue revocada, un administrador autorizado debe volver a vincularlo.</div></details>
+<div class="callout warn"><strong>Estado:</strong> POSSTATION-001 verificado técnicamente (15/15 gates, QA independiente, CI 2/2). No realiza ventas ni abre sesiones de caja; navegador real, dispositivos, impresión y concurrencia MariaDB pendientes. No implica despliegue comercial.</div>
 </section>
 </main>
 <div id="empty-state" role="status"><strong>No encontramos ese tema.</strong><p>Prueba con otra palabra, por ejemplo «sucursal», «contraseña» o «caja».</p><button id="clear-search" type="button">Ver todos los temas</button></div>

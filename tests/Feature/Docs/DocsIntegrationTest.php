@@ -219,7 +219,7 @@ class DocsIntegrationTest extends TestCase
         $this->assertStringContainsString('customers.manage', $html);
         $this->assertStringContainsString('customers.view_sensitive', $html);
         $this->assertStringContainsString('RUT no se agrega a la dirección del navegador', $html);
-        $this->assertStringContainsString('29 temas disponibles.', $html);
+        $this->assertStringContainsString('30 temas disponibles.', $html);
     }
 
     public function test_sellers_001_guide_explains_branch_scope_and_no_earned_commissions(): void
@@ -232,7 +232,19 @@ class DocsIntegrationTest extends TestCase
         $this->assertStringContainsString('sellers.manage', $html);
         $this->assertStringContainsString('Sin asignar', $html);
         $this->assertStringContainsString('no realiza ventas ni calcula comisiones', $html);
-        $this->assertStringContainsString('29 temas disponibles.', $html);
+        $this->assertStringContainsString('30 temas disponibles.', $html);
+    }
+
+    public function test_posstation_001_guide_explains_secure_binding_and_limits(): void
+    {
+        $html = $this->manual();
+
+        $this->assertStringContainsString('id="estaciones-pos"', $html);
+        $this->assertStringContainsString('href="#estaciones-pos"', $html);
+        $this->assertStringContainsString('/settings/pos-stations', $html);
+        $this->assertStringContainsString('Vincular este navegador', $html);
+        $this->assertStringContainsString('Revocar dispositivo', $html);
+        $this->assertStringContainsString('No realiza ventas ni abre sesiones de caja', $html);
     }
 
     private function manual(): string

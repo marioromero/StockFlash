@@ -32,6 +32,8 @@ Propietarios de negocios, administradores, cajeros, vendedores y otros usuarios 
 | Administración de sucursales | `modulos/sucursales/administracion-sucursales.md` | Administración interna (Control) | Implementada (BRANCH-001 APPROVED) |
 | Administración de usuarios | `modulos/usuarios/administracion-usuarios.md` | Administración interna (Control) | Implementada (USERS-001 APPROVED) |
 
+| Administración de estaciones POS | `modulos/pos/administracion-estaciones-pos.md` | POS | Verificada técnicamente (POSSTATION-001) |
+
 ## Estado de la documentación
 
 Este manual comienza vacío de módulos y crece a medida que se aprueban e implementan nuevas funcionalidades. Una funcionalidad se considera completamente revisada solo cuando cuenta con su guía de usuario correspondiente.
