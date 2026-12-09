@@ -35,7 +35,8 @@ def shell(gid: str, cmd: list[str], timeout: int) -> dict:
 
 def packet_extras(text: str) -> tuple[list[dict], list[dict]]:
     # A missing block is NOT equivalent to an approved empty list.
-    blocks = re.findall(r"(?m)^``stockflash-gates[ \t]*\n([\s\S]*?)^``[ \t]*$", text)
+    fence = chr(96) * 3
+    blocks = re.findall(r"(?m)^" + fence + r"stockflash-gates[ \t]*\n([\s\S]*?)^" + fence + r"[ \t]*$", text)
     if len(blocks) != 1:
         raise ValueError("expected exactly one stockflash-gates JSON block")
     try:
