@@ -1,5 +1,6 @@
 """Regression tests: new packet plans, legacy compatibility, existing coverage."""
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -115,7 +116,7 @@ class DeclarativePlanTests(unittest.TestCase):
         path = self.root / "app/Example.php"
         path.parent.mkdir()
         path.write_text("expected literal; synthetic private marker")
-        visible = mock.Mock(returncode=0, stdout=b"app/Example.php\\0")
+        visible = mock.Mock(returncode=0, stdout=b"app/Example.php\x00")
         gate = dict(self.extra(), operation="contains", literals=["expected literal"])
         self.write([gate])
         self.assertEqual(self.plan()[3]["kind"], "file_check")
@@ -128,6 +129,40 @@ class DeclarativePlanTests(unittest.TestCase):
         visible.stdout = b""
         with mock.patch("sf_gate_plan.subprocess.run", return_value=visible):
             self.assertFalse(run_file_check(gate, self.root)["ok"])
+
+    def test_native_checks_with_real_git_nul_and_crlf(self):
+        def git(*args):
+            return subprocess.run(["git", "-C", str(self.root), *args],
+                                  check=True, capture_output=True)
+
+        git("init", "-q")
+        git("config", "core.autocrlf", "false")
+        path = self.root / "app/Example.php"
+        path.parent.mkdir()
+        path.write_bytes(b"first\r\nsecond\r\nsynthetic private marker\r\n")
+        (self.root / ".gitignore").write_text("/app/Ignored.php\n", encoding="utf-8")
+        git("add", "app/Example.php", ".gitignore")
+        git("-c", "user.name=QA", "-c", "user.email=qa@example.invalid",
+            "commit", "-qm", "synthetic committed source")
+        self.assertEqual(git("ls-files", "-z", "--", "app/Example.php").stdout,
+                         b"app/Example.php\x00")
+
+        gate = self.extra()
+        self.assertTrue(run_file_check(gate, self.root)["ok"])
+        for literal in ("first\nsecond", "first\r\nsecond"):
+            result = run_file_check(dict(gate, operation="contains", literals=[literal]), self.root)
+            self.assertTrue(result["ok"], result)
+            self.assertNotIn("synthetic private marker", str(result))
+        self.assertTrue(run_file_check(dict(gate, operation="not_contains", literals=["missing"]), self.root)["ok"])
+        self.assertFalse(run_file_check(dict(gate, operation="contains", literals=["missing"]), self.root)["ok"])
+        self.assertFalse(run_file_check(dict(gate, operation="not_contains", literals=["first\nsecond"]), self.root)["ok"])
+        self.assertFalse(run_file_check(dict(gate, operation="absent"), self.root)["ok"])
+
+        (path.parent / "Untracked.php").write_text("new candidate source", encoding="utf-8")
+        self.assertTrue(run_file_check(dict(gate, path="app/Untracked.php"), self.root)["ok"])
+        (path.parent / "Ignored.php").write_text("synthetic ignored content", encoding="utf-8")
+        self.assertFalse(run_file_check(dict(gate, path="app/Ignored.php"), self.root)["ok"])
+        self.assertTrue(run_file_check(dict(gate, path="app/Missing.php", operation="absent"), self.root)["ok"])
 
     def test_file_checks_reject_redirects(self):
         target = self.root / "external.txt"

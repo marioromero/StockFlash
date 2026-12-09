@@ -98,7 +98,7 @@ def run_file_check(gate: dict, root: Path) -> dict:
                 visible = subprocess.run(["git", "ls-files", "--cached", "--others",
                     "--exclude-standard", "-z", "--", gate["path"]], cwd=root,
                     capture_output=True, timeout=min(15, gate["timeout_s"]), check=False)
-                listed = visible.stdout.split(b"\\0")
+                listed = visible.stdout.split(b"\x00")
                 if visible.returncode or gate["path"].encode("utf-8") not in listed:
                     raise ValueError("source not Git-visible")
                 if operation == "exists":
@@ -110,8 +110,8 @@ def run_file_check(gate: dict, root: Path) -> dict:
                         data = stream.read(2 * 1024 * 1024 + 1)
                     if len(data) > 2 * 1024 * 1024:
                         raise ValueError("source file exceeds check limit")
-                    source = data.decode("utf-8-sig").replace("\\r\\n", "\\n")
-                    present = [v.replace("\\r\\n", "\\n") in source for v in gate["literals"]]
+                    source = data.decode("utf-8-sig").replace("\r\n", "\n")
+                    present = [v.replace("\r\n", "\n") in source for v in gate["literals"]]
                     ok = all(present) if operation == "contains" else not any(present)
         reason = "all declared file criteria satisfied" if ok else "declared file criteria not satisfied"
     except (OSError, ValueError, RuntimeError, TypeError, subprocess.SubprocessError):
