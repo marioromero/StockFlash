@@ -13,6 +13,7 @@ import math
 import os
 import re
 import shutil
+import subprocess
 import time
 import uuid
 from pathlib import Path
@@ -64,7 +65,8 @@ def _runtime(root: Path) -> dict:
     lock = deps / ".package-lock.json"
     if deps.is_symlink() or lock.is_symlink() or not lock.is_file():
         raise ValueError("installed dependency marker unavailable")
-    runtime["deps"] = [_stamp(deps), _sha(lock)]
+    dep_stat = deps.stat()
+    runtime["deps"] = [[dep_stat.st_dev, dep_stat.st_ino], _stamp(lock), _sha(lock)]
     # Existing local proof contract: never read .env or credentials; known
     # environment/toolchain changes require execution without --reuse-evidence.
     return runtime
@@ -87,6 +89,12 @@ def input_state(feature: str, root: Path) -> dict:
             raise ValueError("unreviewed resource link")
         if path.is_file() and path.suffix.lower() in (".ts", ".tsx", ".js", ".jsx", ".vue", ".css", ".scss", ".json"):
             text = path.read_text(encoding="utf-8-sig").lower()
+            # The canonical Inertia entrypoint only discovers local Vue pages.
+            if path.relative_to(root).as_posix() == "resources/js/app.ts":
+                text = text.replace("import.meta.glob('./pages/**/*.vue', { eager: true })", "")
+            # Ignore full-line JS comments (the unused legacy app.js only
+            # documents app.blade.php); executable PHP references still block.
+            text = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("//"))
             if any(marker in text for marker in ("tests/", "tests\\", ".php", "import.meta.glob", "?raw", "?url")):
                 raise ValueError("ambiguous frontend dependency")
     scripts = json.loads((root / "package.json").read_text(encoding="utf-8"))["scripts"]
@@ -167,7 +175,7 @@ def valid_proof(feature: str, proof: dict | None, root: Path, *, inputs: dict | 
             return False
         current = input_state(feature, root) if inputs is None else inputs
         return proof.get("inputs") == current and proof.get("artifacts") == artifacts(root)
-    except (OSError, ValueError, RuntimeError, TypeError, KeyError):
+    except (OSError, ValueError, RuntimeError, TypeError, KeyError, subprocess.SubprocessError):
         return False
 
 

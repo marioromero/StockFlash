@@ -114,7 +114,7 @@ def fingerprint(feature: str, root: Path = ROOT, *, build_scope: bool = False) -
         path = root / normalized
         # Only PHP test sources are outside the reviewed frontend build scope.
         # Never exclude symlinks or arbitrary docs/backend/application files.
-        if build_scope and not path.is_symlink() and (normalized == "tests/TestCase.php" or
+        if build_scope and not path.is_symlink() and (path.is_file() or not path.exists()) and (normalized == "tests/TestCase.php" or
                 re.fullmatch(r"tests/(?:Feature|Unit)/.+\.php", normalized)):
             continue
         digest.update(os.fsencode(normalized) + b"\0")
