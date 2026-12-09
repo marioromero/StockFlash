@@ -167,6 +167,8 @@ class DeclarativePlanTests(unittest.TestCase):
             self.assertFalse(check_packet(self.root, "FUTURE-001"))
             self.assertIn("AGENTS.md", packet_error(self.root, "FUTURE-001"))
             self.assertIn("committed", packet_error(self.root, "FUTURE-001"))
+            git.return_value.returncode = 1
+            self.assertIn("docs/work/features/FUTURE-001.md", packet_error(self.root, "FUTURE-001"))
             self.write([], "DRAFT")
             self.assertFalse(check_packet(self.root, "FUTURE-001"))
 

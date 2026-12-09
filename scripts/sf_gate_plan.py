@@ -227,6 +227,12 @@ def packet_error(root: Path, packet: str) -> str | None:
         return "packet is not active in docs/work/CURRENT.md"
     # The architect commits the approved packet before implementation;
     # OpenCode must not alter that approval or GPT-owned paths locally.
+    committed = subprocess.run(
+        ["git", "cat-file", "-e", "HEAD:" + relative],
+        cwd=root, capture_output=True, timeout=15, check=False,
+    )
+    if committed.returncode:
+        return "approved packet must already be committed: " + relative
     result = subprocess.run(
         ["git", "status", "--porcelain", "--untracked-files=all", "--",
          *PROTECTED, relative],
