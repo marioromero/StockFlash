@@ -1828,12 +1828,12 @@ def write_report(packet: str, results: list[dict], verdict: str, guide: dict, ro
         "",
         f"Veredicto: **{verdict}** (GATES_PASS/GATES_FAIL; nunca VERIFIED).",
         "Ejecutor: `scripts/sf_verify.py` (determinista, separado del reviewer).",
-        "Nota: resultados EJECUTADOS ahora; no se aceptan valores solo reportados.",
+        "Nota: PASS/FAIL son resultados de gates evaluados ahora; NOT_RUN indica un gate no ejecutado. No se aceptan valores solo reportados.",
         "",
         "## Gates",
     ]
     for r in results:
-        mark = "PASS" if r["ok"] else "FAIL"
+        mark = "NOT_RUN" if r.get("not_run") else ("PASS" if r["ok"] else "FAIL")
         lines += [
             f"### {r['id']} — {mark} (exit={r['exit']}, {r['elapsed_s']}s)",
             f"Comando: `{r['cmd']}`",
@@ -1958,16 +1958,27 @@ def main() -> int:
                     telemetry_span = started.get("span")
             except Exception:
                 telemetry_started = False
+        blocked_by = None
         for gate in GATES_BY_PACKET[packet]:
             gid = gate["id"]
+            if blocked_by is not None:
+                results.append({
+                    "id": gid, "cmd": " ".join(gate["cmd"]) if gate["kind"] == "shell" else gate["kind"],
+                    "mandatory": gate["mandatory"], "exit": None, "ok": False,
+                    "elapsed_s": 0.0, "stdout": "", "stderr": f"Not executed: mandatory gate {blocked_by} failed.",
+                    "not_run": True,
+                })
+                print(f"-- {gid} NOT_RUN (blocked by {blocked_by})")
+                continue
             print(f"== {gid} :: {' '.join(gate['cmd']) if gate['kind']=='shell' else 'serve-temporal + GET ' + gate.get('path', '/')}")
             if args.no_build and gid.startswith("G3-"):
                 skip = {"id": gid, "cmd": "npm run build (omitido por --no-build)",
                         "exit": 99, "ok": False, "elapsed_s": 0.0,
-                        "stdout": "", "stderr": "omitido; gate obligatorio => FAIL"}
+                        "stdout": "", "stderr": "omitido; gate obligatorio => FAIL",
+                        "mandatory": True, "not_run": True}
                 results.append(skip)
-                record_gate_result(gid, skip)
-                print(f"-- {gid} SKIP (tratado como FAIL por ser obligatorio)")
+                blocked_by = gid
+                print(f"-- {gid} NOT_RUN (--no-build; treated as mandatory failure)")
                 continue
             if gate["kind"] == "shell":
                 r = run_shell(gate["cmd"], gate["timeout_s"])
@@ -1989,6 +2000,8 @@ def main() -> int:
             results.append(r)
             record_gate_result(gid, r)
             print(f"-- {gid} {'PASS' if r['ok'] else 'FAIL'} (exit={r['exit']})")
+            if r["mandatory"] and not r["ok"]:
+                blocked_by = gid
 
         mandatory_fail = [r for r in results if r.get("mandatory") and not r["ok"]]
         verdict = "GATES_PASS" if not mandatory_fail else "GATES_FAIL"
