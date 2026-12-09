@@ -29,6 +29,12 @@ garantías: no reutilizar plantilla como Feature Packet aprobado.
 - Tests y evidencia:
 
 ## Gates
+
+For new product packets, ChatGPT declares additional gates before approval in exactly one fenced `stockflash-gates` JSON list. The empty list is explicit: common gates are automatic. Add all acceptance-specific static, schema, metadata and smoke checks needed by the approved scope; behavioral checks belong in the full test suite. See `docs/harness/WORKFLOW-EFFICIENCY.md` for the schema.
+
+```stockflash-gates
+[]
+```
 - [ ] tests
 - [ ] seguridad/permisos
 - [ ] responsive/táctil (si UI)

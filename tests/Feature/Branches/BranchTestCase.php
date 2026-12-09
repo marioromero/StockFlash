@@ -23,7 +23,6 @@ abstract class BranchTestCase extends TestCase
     {
         parent::setUp();
 
-        $this->artisan('migrate')->run();
         $this->seed(RolesAndPermissionsSeeder::class);
 
         // USERS-001: una licencia registrada es obligatoria para altas y

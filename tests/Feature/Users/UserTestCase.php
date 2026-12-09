@@ -24,7 +24,6 @@ abstract class UserTestCase extends TestCase
     {
         parent::setUp();
 
-        $this->artisan('migrate')->run();
         $this->seed(RolesAndPermissionsSeeder::class);
         $this->seed(SystemConfigsSeeder::class);
 

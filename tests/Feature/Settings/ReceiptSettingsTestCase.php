@@ -24,7 +24,6 @@ abstract class ReceiptSettingsTestCase extends TestCase
     {
         parent::setUp();
 
-        $this->artisan('migrate')->run();
         $this->seed(RolesAndPermissionsSeeder::class);
         $this->seed(SystemConfigsSeeder::class);
 

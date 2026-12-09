@@ -39,7 +39,6 @@ abstract class SellerTestCase extends TestCase
     {
         parent::setUp();
 
-        $this->artisan('migrate')->run();
         $this->seed(RolesAndPermissionsSeeder::class);
         $this->seed(PlanDefinitionsSeeder::class);
         $this->seed(SellerSeeder::class);
