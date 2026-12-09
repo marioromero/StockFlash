@@ -37,7 +37,6 @@ abstract class InventoryTestCase extends TestCase
     {
         parent::setUp();
 
-        $this->artisan('migrate')->run();
         $this->seed(RolesAndPermissionsSeeder::class);
         $this->seed(PlanDefinitionsSeeder::class);
         $this->setLicense();

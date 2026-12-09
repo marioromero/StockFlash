@@ -33,7 +33,6 @@ abstract class CatalogMastersTestCase extends TestCase
     {
         parent::setUp();
 
-        $this->artisan('migrate')->run();
         $this->seed(RolesAndPermissionsSeeder::class);
         $this->setLicense();
 
