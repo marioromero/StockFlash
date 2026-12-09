@@ -219,7 +219,8 @@ class InventorySchemaTest extends InventoryTestCase
 
     public function test_definiciones_decimales_enum_y_columnas_aprobadas(): void
     {
-        $source = $this->migrationSource();
+        // Compare the same literal schema on LF and CRLF checkouts.
+        $source = str_replace("\r\n", "\n", $this->migrationSource());
 
         foreach ([
             "decimal('on_hand', 12, 3)",
