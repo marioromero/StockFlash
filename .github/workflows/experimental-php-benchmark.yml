@@ -34,7 +34,7 @@ jobs:
         run: composer install --no-progress --prefer-dist
       - name: Diagnose existing PHP warning (single synthetic test)
         shell: bash
-        run: php vendor/bin/phpunit --filter test_la_suite_existente_arranca_con_setup_completado --display-warnings --display-phpunit-warnings
+        run: php vendor/bin/phpunit --filter test_la_suite_existente_arranca_con_setup_completado --display-warnings
       - name: Resolve compatible development-only ParaTest
         shell: bash
         run: |
