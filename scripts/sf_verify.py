@@ -363,15 +363,16 @@ def write_report(packet: str, results: list[dict], verdict: str, guide: dict, ro
         "",
         f"Veredicto: **{verdict}** (GATES_PASS/GATES_FAIL; nunca VERIFIED).",
         "Ejecutor: `scripts/sf_verify.py` (determinista, separado del reviewer).",
-        "Nota: resultados EJECUTADOS ahora; no se aceptan valores solo reportados.",
+        "Nota: PASS/FAIL are evaluated now; REUSED_PASS points to a previously executed, validated gate. No reported-only results.",
         "",
         "## Gates",
     ]
     for r in results:
-        mark = "PASS" if r["ok"] else "FAIL"
+        mark = "REUSED_PASS" if r.get("reused_from") else ("PASS" if r["ok"] else "FAIL")
         lines += [
             f"### {r['id']} — {mark} (exit={r['exit']}, {r['elapsed_s']}s)",
             f"Comando: `{r['cmd']}`",
+            *([f"Original executed evidence: {r['reused_from']} (SHA256 {r['reused_sha256']})."] if r.get("reused_from") else []),
             "stdout (extracto):",
             "```",
             clean_extract(r["stdout"][:4000]) or "(vacio)",
@@ -494,6 +495,23 @@ def main() -> int:
         evidence_before = None  # Evidence is optional; gates still execute in full.
         print("EVIDENCE_UNAVAILABLE: executing all mandatory gates (fail closed).")
 
+    incremental = None
+    build_before = None
+    build_proof = None
+    reused_build = None
+    executed_build = False
+    if packet not in GATES_BY_PACKET:
+        try:
+            import sf_incremental as incremental
+            if args.reuse_evidence and not args.no_build and evidence_before is not None:
+                build_before = incremental.input_state(packet, ROOT)
+                build_proof = incremental.load(packet, ROOT)
+                if not incremental.valid_proof(packet, build_proof, ROOT, inputs=build_before):
+                    build_proof = None
+            incremental.invalidate(packet, ROOT)
+        except Exception:
+            build_before = build_proof = None
+
     def record_gate_result(gate_id: str, result: dict) -> None:
         if record_gate is None:
             return
@@ -532,8 +550,21 @@ def main() -> int:
                 record_gate_result(gid, skip)
                 print(f"-- {gid} SKIP (tratado como FAIL por ser obligatorio)")
                 continue
+            if incremental is not None and incremental.is_build(gate) and build_proof is not None:
+                # Reuse only an original executed build, never an arbitrary PASS.
+                if incremental.valid_proof(packet, build_proof, ROOT):
+                    reused_build = build_proof
+                    r = {"id": gid, "cmd": "npm run build", "mandatory": True,
+                         "exit": 0, "ok": True, "elapsed_s": 0.0, "stdout": "",
+                         "stderr": "REUSED_PASS: no command executed in this attempt.",
+                         "reused_from": build_proof["report"], "reused_sha256": build_proof["report_sha256"]}
+                    results.append(r)
+                    print(f"-- {gid} REUSED_PASS (original={build_proof['report']})")
+                    continue
             if gate["kind"] == "shell":
                 r = run_shell(gate["cmd"], gate["timeout_s"])
+                if incremental is not None and incremental.is_build(gate) and r["ok"]:
+                    executed_build = True
             elif gate["kind"] == "http_serve":
                 port = find_free_port(args.port)
                 if port != args.port:
@@ -555,6 +586,13 @@ def main() -> int:
 
         mandatory_fail = [r for r in results if r.get("mandatory") and not r["ok"]]
         verdict = "GATES_PASS" if not mandatory_fail else "GATES_FAIL"
+        if reused_build is not None:
+            try:
+                if evidence_before != evidence.fingerprint(packet, ROOT) or not incremental.valid_proof(packet, reused_build, ROOT):
+                    verdict = "GATES_FAIL"
+                    print("FAIL: reused build or candidate changed during verification; rerun full gates.")
+            except Exception:
+                verdict = "GATES_FAIL"
     except BaseException:
         if telemetry_started and end_span is not None:
             try:
@@ -579,9 +617,22 @@ def main() -> int:
     guide = guide_handoff(packet)
     roadmap = roadmap_handoff(packet)
     report = write_report(packet, results, verdict, guide, roadmap)
+    # Only original executed build results seed the short-lived per-gate cache.
+    # A PHP failure after a successful build does not discard that build result.
+    if incremental is not None and build_before is not None:
+        try:
+            if executed_build and evidence_before == evidence.fingerprint(packet, ROOT):
+                incremental.record(packet, build_before, report, ROOT)
+            elif reused_build is not None and incremental.valid_proof(packet, reused_build, ROOT):
+                incremental.save(packet, reused_build, ROOT)  # preserve original timestamp, never refresh
+        except Exception:
+            print("BUILD_EVIDENCE_UNAVAILABLE: future build will run.")
     if verdict == "GATES_PASS" and evidence is not None and evidence_before is not None:
         try:
-            saved = evidence.record_success(packet, evidence_before, report, ROOT)
+            if reused_build is None:
+                saved = evidence.record_success(packet, evidence_before, report, ROOT)
+            else:
+                saved = evidence.record_success(packet, evidence_before, report, ROOT, reused_build=reused_build)
             if not saved:
                 print("EVIDENCE_NOT_REUSABLE: source changed during verification.")
         except Exception:
