@@ -1,4 +1,4 @@
-name: Experimental PHP parallel benchmark (not for merge)
+name: Experimental ParaTest lock resolution (not for merge)
 on:
   pull_request:
     branches: [harness/integration-hqaeff-003-010]
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
+        os: [ubuntu-latest]
     env:
       APP_ENV: testing
       APP_KEY: "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
@@ -42,7 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           cp composer.lock "${RUNNER_TEMP}/sf-before.lock"
-          composer require --dev 'brianium/paratest:^7' --no-update --no-interaction
+          composer require --dev 'brianium/paratest:7.20.0' --no-update --no-interaction
           composer update brianium/paratest --no-interaction --prefer-dist --no-progress
           composer show brianium/paratest
           python - <<'PY'
@@ -59,43 +59,23 @@ jobs:
               raise SystemExit("Existing dependencies changed; benchmark not comparable")
           print("New development packages:", {k:v for k,v in after.items() if k not in before})
           PY
-      - name: Benchmark identical full suite and compare JUnit coverage
+      - name: Export exact reviewed Composer metadata
         shell: bash
         run: |
-          set -euo pipefail
           python - <<'PY'
-          import collections, os, subprocess, time, xml.etree.ElementTree as ET
+          import json, os
           from pathlib import Path
-          out = Path(os.environ["RUNNER_TEMP"])
-          results = {}
-          # Alternate the order to reduce warm-cache bias; no failing run is ignored.
-          for mode in (1, 2, 4, 4, 2, 1):
-              index = len(results)
-              report = out / f"sf-bench-{index}.xml"
-              args = ["php", "artisan", "test"]
-              if mode != 1:
-                  args += ["--parallel", f"--processes={mode}"]
-              args += ["--log-junit", str(report)]
-              start = time.perf_counter()
-              run = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
-              elapsed = time.perf_counter() - start
-              print(f"BENCH processes={mode} elapsed={elapsed:.3f}s exit={run.returncode}", flush=True)
-              print("\n".join(run.stdout.splitlines()[-20:]), flush=True)
-              if run.returncode:
-                  print(run.stdout[-25000:], flush=True)
-                  raise SystemExit(run.returncode)
-              xml = ET.parse(report)
-              cases = list(xml.iter("testcase"))
-              inventory = collections.Counter((c.get("class") or c.get("classname"), c.get("name")) for c in cases)
-              assertions = sum(int(c.get("assertions", "0")) for c in cases)
-              bad = sum(1 for c in cases if any(c.find(tag) is not None for tag in ("failure", "error", "skipped")))
-              if not cases or bad or len(cases) != 988 or assertions != 10922:
-                  raise SystemExit(f"Coverage mismatch: tests={len(cases)} assertions={assertions} nonpassing={bad}")
-              if results and inventory != next(iter(results.values()))["inventory"]:
-                  raise SystemExit("Different test identities")
-              results[index] = {"mode":mode,"elapsed":elapsed,"inventory":inventory}
-              print(f"BENCH_COVERAGE tests={len(cases)} assertions={assertions} same_inventory=true", flush=True)
-          for mode in (1,2,4):
-              times = [r["elapsed"] for r in results.values() if r["mode"] == mode]
-              print(f"BENCH_MEAN processes={mode} seconds={sum(times)/len(times):.3f} samples={times}", flush=True)
+          before = json.loads((Path(os.environ["RUNNER_TEMP"]) / "sf-before.lock").read_text(encoding="utf-8"))
+          after = json.loads(Path("composer.lock").read_text(encoding="utf-8"))
+          old = {p["name"]:p for group in ("packages","packages-dev") for p in before[group]}
+          new = {p["name"]:p for group in ("packages","packages-dev") for p in after[group]}
+          if any(new.get(k) != v for k,v in old.items()):
+              raise SystemExit("Existing package records changed")
+          if before["packages"] != after["packages"]:
+              raise SystemExit("Production package list changed")
+          delta = {"new_dev": [p for p in after["packages-dev"] if p["name"] not in old],
+                   "top_level": {k:v for k,v in after.items() if k not in ("packages","packages-dev") and before.get(k) != v},
+                   "dev_order": [p["name"] for p in after["packages-dev"]],
+                   "require_dev": json.loads(Path("composer.json").read_text(encoding="utf-8"))["require-dev"]}
+          print("SF_LOCK_DELTA=" + json.dumps(delta, separators=(",",":")))
           PY
