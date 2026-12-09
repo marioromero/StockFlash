@@ -8,7 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from sf_gate_policy import _npm_script_coverage
+from sf_gate_policy import _npm_script_coverage, FULL_PHP, FULL_PHP_PARALLEL
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKET_ID = re.compile(r"[A-Z0-9][A-Z0-9-]{2,63}")
@@ -79,6 +79,28 @@ def packet_extras(text: str) -> tuple[list[dict], list[dict]]:
     return pre, post
 
 
+def php_suite_command(root: Path) -> list[str]:
+    """Use the reviewed dev-only parallel runner when it is installed.
+
+    Missing or unknown dependency metadata selects the complete sequential
+    suite before execution; a failing parallel command is never auto-retried.
+    No dependency installation, environment reads or extra tool calls.
+    """
+    try:
+        lock = json.loads((root / "composer.lock").read_text(encoding="utf-8"))
+        installed = json.loads((root / "vendor/composer/installed.json").read_text(encoding="utf-8"))
+        pinned = [p for p in lock["packages-dev"] if p.get("name") == "brianium/paratest"]
+        actual = [p for p in installed["packages"] if p.get("name") == "brianium/paratest"]
+        if (len(pinned) == len(actual) == 1
+                and pinned[0]["version"] == actual[0]["version"] == "v7.20.0"
+                and pinned[0]["source"]["reference"] == actual[0]["source"]["reference"]
+                and (root / "vendor/brianium/paratest/bin/paratest").is_file()):
+            return list(FULL_PHP_PARALLEL)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        pass
+    return list(FULL_PHP)
+
+
 def resolve_plan(packet: str, root: Path, historical: dict[str, list[dict]]) -> list[dict]:
     if packet in historical:
         return historical[packet]
@@ -99,7 +121,7 @@ def resolve_plan(packet: str, root: Path, historical: dict[str, list[dict]]) -> 
     plan += [
         shell("G3-npm-build", ["npm", "run", "build"], 600),
         *post,
-        shell("STD-php-suite", ["php", "artisan", "test"], 1200),
+        shell("STD-php-suite", php_suite_command(root), 1200),
     ]
     ids = [g["id"] for g in plan]
     if len(ids) != len(set(ids)):

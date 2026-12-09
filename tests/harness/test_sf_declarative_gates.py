@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from sf_gate_plan import resolve_plan, check_packet
+from sf_gate_plan import resolve_plan, check_packet, php_suite_command
 from sf_gate_policy import check_final_plan
 from gates_legacy import GATES_BY_PACKET
 
@@ -54,6 +54,25 @@ class DeclarativePlanTests(unittest.TestCase):
         self.assertEqual([g["id"] for g in plan],
                          ["STD-packet", "STD-contracts", "STD-diff", "G3-npm-build", "STD-php-suite"])
         self.assertEqual(check_final_plan("FUTURE-001", plan, self.root), [])
+
+    def test_parallel_selection_requires_matching_reviewed_installed_package(self):
+        self.write([])
+        self.assertEqual(php_suite_command(self.root), ["php", "artisan", "test"])
+        record = {"name":"brianium/paratest","version":"v7.20.0","source":{"reference":"reviewed"}}
+        (self.root / "composer.lock").write_text(json.dumps({"packages-dev":[record]}))
+        installed = self.root / "vendor/composer/installed.json"
+        installed.parent.mkdir(parents=True)
+        installed.write_text(json.dumps({"packages":[record]}))
+        binary = self.root / "vendor/brianium/paratest/bin/paratest"
+        binary.parent.mkdir(parents=True)
+        binary.touch()
+        self.assertEqual(self.plan()[-1]["cmd"],
+                         ["php","artisan","test","--parallel","--processes=4"])
+        self.assertEqual(check_final_plan("FUTURE-001", self.plan(), self.root), [])
+        installed.write_text(json.dumps({"packages":[dict(record, version="v7.21.0")]}))
+        self.assertEqual(self.plan()[-1]["cmd"], ["php","artisan","test"])
+        installed.write_text("not json")
+        self.assertEqual(self.plan()[-1]["cmd"], ["php","artisan","test"])
 
     def test_extra_phases_and_http(self):
         post = dict(self.extra("EX-post"), phase="post")
