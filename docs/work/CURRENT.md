@@ -1,7 +1,7 @@
 # Estado operativo — StockFlash
 
 ## Feature activa
-- **POSSTATION-001 — VERIFIED_TECH**; editorial CI required before closing SFH1 #65 and authorizing next packet.
+- **CASHOPEN-001 — APPROVED**; R6 P0 CSH-01/03, cash control policy and station-bound opening; canonical cash_sessions schema, no closing/sales. Packet: `docs/work/features/CASHOPEN-001.md`. Declarative common gates, independent QA and exact-SHA CI. No remote DB/deploy.
 
 ## Estados por feature
 - BOOT-001: VERIFIED (2026-10-14), Laravel 13.35.0 + Vue 3/Inertia/TS; `bcbf16f`.
@@ -24,7 +24,7 @@
 - INVTRANSFER-001: VERIFIED técnico (2026-11-20), corregido `3072f54`; 18/18 gates, QA independiente APROBADO, 819 PHP tests / 8610 assertions, CI 2/2 SUCCESS. Solicitud, envío, recepción completa/parcial y diferencias pendientes; MariaDB/browser y valorización diferidos.
 - CUSCORE-001: VERIFIED técnico (2026-11-23), `b89ed47` (feature `fee3be1`), 15/15 gates, QA independiente APROBADO (P1/P3 cerrados), 883 PHP tests / 9694 assertions; CI exact-SHA 2/2 SUCCESS (45241808376 + 45241808659). Clientes persona/empresa, RUT HMAC y cifrado, grupos y descuentos, revelado auditado. MariaDB/browser diferidos; guía/roadmap integrados (#60).
 - SELLERS-001: VERIFIED_TECH (2026-11-23), código `e46f25f`; 15/15 gates GATES_PASS, QA independiente APROBADO (`SELLERS-001-REVIEW-20261123-1630.md`; 57/636 independientes), PHP 941 tests / 10347 assertions; CI exact-SHA 2/2 SUCCESS (45249487071 / 45249487082). SEL-01 registro de vendedores, sucursales, código inmutable y seeder NONE; SEL-02/03/04/05 y MariaDB/browser/deploy pendientes. Guía/roadmap integrados (#64).
-- POSSTATION-001: VERIFIED_TECH (2026-12-09), `173df95`; 15/15 gates, QA APROBADO, 988 PHP tests / 10922 assertions, exact SHA CI 2/2 SUCCESS (45303327858, 45303327880); POS-02/CSH-02, existing schema, secure station device binding. Guide/roadmap/Markdown manual updated; exact editorial CI required. MariaDB/browser/deploy NOT_RUN.
+- POSSTATION-001: VERIFIED_TECH (2026-12-09), `173df95`; 15/15 gates, QA APROBADO, 988 PHP tests / 10922 assertions, exact SHA CI 2/2 SUCCESS (45303327858, 45303327880); POS-02/CSH-02, existing schema, secure station device binding. Guide/roadmap/Markdown manual integrated at `8a96259`; exact editorial CI 2/2 SUCCESS (48224913689, 48224913779). MariaDB/browser/deploy NOT_RUN.
 - CATPROD-001: VERIFIED técnico (2026-11-17), `c8e1338`; 476/4192; QA R2 N-01 pendiente antes de POS/Fiscal.
 - **SETUP-001: VERIFIED técnico** (2026-11-17), código `13cdd6a`, gates 19/19, QA independiente APROBADO, 529 pruebas / 4665 aserciones y CI 2/2 SUCCESS. Guía 26 temas y roadmap actualizados por ChatGPT; cierre `docs/work/SETUP-001-CLOSURE-20261117.md`. Producción no demo bloqueada por BKP-08 P1★; instalador CORE-17 implementado/verificado solo en código; ejecución real, MariaDB/browser y BKP-08 pendientes.
 
