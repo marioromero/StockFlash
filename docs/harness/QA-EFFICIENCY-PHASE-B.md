@@ -1,6 +1,6 @@
 # StockFlash — QA efficiency Phase B (future packet gate plans)
 
-Status: isolated PR; owner request 2026-11-20. Does not alter active INVTRANSFER-001 or any legacy gate list.
+Reference: implemented coverage-policy rationale and historical measurements. Routine instructions and authoring schema live in WORKFLOW-EFFICIENCY; approved legacy gate lists remain unchanged.
 
 ## Two post-Phase-A samples, observational only
 | Report | Focused inventory | Complete PHP | Standalone TS | Build |

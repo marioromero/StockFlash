@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -354,10 +355,40 @@ def roadmap_handoff(packet: str) -> dict:
     return result
 
 
-def write_report(packet: str, results: list[dict], verdict: str, guide: dict, roadmap: dict) -> Path:
+def _bounded_detail(path: Path, results: list[dict]) -> tuple[str, str] | None:
+    """Keep existing sanitized extracts locally; never store raw extra output."""
+    detail = path.parent / ".run" / (path.stem + ".extracts.json")
+    try:
+        payload = json.dumps([
+            {"id": r["id"], "stdout": clean_extract(redact(r["stdout"][:4000])),
+             "stderr": clean_extract(redact(r["stderr"][:2000]))}
+            for r in results
+        ], ensure_ascii=False, indent=2).encode("utf-8")
+        detail.parent.mkdir(parents=True, exist_ok=True)
+        with detail.open("xb") as stream:
+            stream.write(payload)
+        return ".run/" + detail.name, hashlib.sha256(payload).hexdigest()
+    except (OSError, ValueError, TypeError):
+        return None  # retain the usual report extracts if local detail fails
+
+
+def _compact_stdout(result: dict) -> str:
+    source = clean_extract(result["stdout"][:4000])
+    if len(source) <= 1200:
+        return source
+    lines = source.splitlines()
+    # Preserve observed test totals and assertion counts, not inferred counts.
+    totals = [line for line in lines if re.search(r"(?i)\b(?:tests:|tests,|assertions|assertions:|duration:)\b|\bTests:", line)]
+    final = "\n".join(lines[-8:])[-1000:]
+    return "\n".join(dict.fromkeys([*totals[-4:], final]))[:1800]
+
+
+def write_report(packet: str, results: list[dict], verdict: str, guide: dict, roadmap: dict, *, candidate: dict | None = None) -> Path:
     ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     path = REPORT_DIR / f"{packet}-VERIFY-{ts}.md"
+    # Historical packets and failed attempts retain their original detail format.
+    detail = _bounded_detail(path, results) if packet not in GATES_BY_PACKET and verdict == "GATES_PASS" else None
     lines = [
         f"# {packet} — Reporte de verificacion de gates ({ts})",
         "",
@@ -367,6 +398,11 @@ def write_report(packet: str, results: list[dict], verdict: str, guide: dict, ro
         "",
         "## Gates",
     ]
+    if candidate is not None:
+        lines += [f"Candidate HEAD: {candidate.get('head', 'UNKNOWN')}",
+                  f"Candidate fingerprint: {candidate.get('digest', 'UNKNOWN')}", ""]
+    if detail is not None:
+        lines += [f"Local bounded extracts: `{detail[0]}` (SHA256 {detail[1]}); not committed.", ""]
     for r in results:
         mark = "REUSED_PASS" if r.get("reused_from") else ("PASS" if r["ok"] else "FAIL")
         lines += [
@@ -375,7 +411,7 @@ def write_report(packet: str, results: list[dict], verdict: str, guide: dict, ro
             *([f"Original executed evidence: {r['reused_from']} (SHA256 {r['reused_sha256']})."] if r.get("reused_from") else []),
             "stdout (extracto):",
             "```",
-            clean_extract(r["stdout"][:4000]) or "(vacio)",
+            (_compact_stdout(r) if detail is not None and r["ok"] and not r.get("reused_from") else clean_extract(r["stdout"][:4000])) or "(vacio)",
             "```",
             "stderr/nota (extracto):",
             "```",
@@ -616,7 +652,10 @@ def main() -> int:
                 pass
     guide = guide_handoff(packet)
     roadmap = roadmap_handoff(packet)
-    report = write_report(packet, results, verdict, guide, roadmap)
+    if packet not in GATES_BY_PACKET:
+        report = write_report(packet, results, verdict, guide, roadmap, candidate=evidence_before)
+    else:
+        report = write_report(packet, results, verdict, guide, roadmap)
     # Only original executed build results seed the short-lived per-gate cache.
     # A PHP failure after a successful build does not discard that build result.
     if incremental is not None and build_before is not None:
