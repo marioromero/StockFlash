@@ -155,7 +155,7 @@ def find_free_port(preferred: int) -> int:
             return s.getsockname()[1]
 
 
-def gate_http_serve(port: int, timeout_s: int = 90, path: str = "/", expect: tuple[str, ...] = ("StockFlash",)) -> dict:
+def gate_http_serve(port: int, timeout_s: int = 90, path: str = "/", expect: tuple[str, ...] = ("StockFlash",), *, record_body: bool = True) -> dict:
     """Levanta php artisan serve temporal, hace GET <path> y lo cierra siempre."""
     cmd = ["php", "artisan", "serve", f"--host=127.0.0.1", f"--port={port}"]
     assert_not_forbidden(cmd)
@@ -188,7 +188,15 @@ def gate_http_serve(port: int, timeout_s: int = 90, path: str = "/", expect: tup
                 err_note = f"servidor termino prematuramente (exit={proc.returncode}). {tail(rest, 1500)}"
                 break
             try:
-                with urllib.request.urlopen(url, timeout=5) as resp:
+                if record_body:
+                    response = urllib.request.urlopen(url, timeout=5)
+                else:
+                    class NoRedirect(urllib.request.HTTPRedirectHandler):
+                        def redirect_request(self, req, fp, code, msg, headers, newurl):
+                            return None
+                    response = urllib.request.build_opener(
+                        urllib.request.ProxyHandler({}), NoRedirect()).open(url, timeout=5)
+                with response as resp:
                     status = resp.status
                     raw = resp.read(200000).decode("utf-8", "replace")
                     body = raw
@@ -212,8 +220,9 @@ def gate_http_serve(port: int, timeout_s: int = 90, path: str = "/", expect: tup
             "exit": 0 if ok else 1,
             "ok": ok,
             "elapsed_s": round(time.time() - started, 1),
-            "stdout": redact(f"GET {url} -> status={status} checks={checks}\nbody[:1200]={body_head[:1200]}"),
-            "stderr": redact(tail(err_note, 2000)),
+            "stdout": (redact(f"GET {url} -> status={status} checks={checks}\nbody[:1200]={body_head[:1200]}")
+                       if record_body else f"GET {path} -> status={status}; criteria={'PASS' if ok else 'FAIL'}"),
+            "stderr": redact(tail(err_note, 2000)) if record_body else ("" if ok else "local smoke criteria not satisfied"),
         }
     finally:
         # Cierre garantizado del servidor temporal.
@@ -580,7 +589,9 @@ def main() -> int:
         blocked_by = None
         for gate in gates:
             gid = gate["id"]
-            command = " ".join(gate["cmd"]) if gate["kind"] == "shell" else "serve-temporal + GET " + gate.get("path", "/")
+            command = (" ".join(gate["cmd"]) if gate["kind"] == "shell"
+                       else "file_check " + gate["operation"] + " " + gate["path"]
+                       if gate["kind"] == "file_check" else "serve-temporal + GET " + gate.get("path", "/"))
             if blocked_by is not None:
                 results.append({"id": gid, "cmd": command, "mandatory": gate["mandatory"],
                                 "exit": None, "ok": False, "elapsed_s": 0.0, "stdout": "",
@@ -612,6 +623,9 @@ def main() -> int:
                 r = run_shell(gate["cmd"], gate["timeout_s"])
                 if incremental is not None and incremental.is_build(gate) and r["ok"]:
                     executed_build = True
+            elif gate["kind"] == "file_check":
+                from sf_gate_plan import run_file_check
+                r = run_file_check(gate, ROOT)
             elif gate["kind"] == "http_serve":
                 port = find_free_port(args.port)
                 if port != args.port:
@@ -621,6 +635,7 @@ def main() -> int:
                     gate["timeout_s"],
                     gate.get("path", "/"),
                     tuple(gate.get("expect", ("StockFlash",))),
+                    **({} if packet in GATES_BY_PACKET else {"record_body": False}),
                 )
             else:
                 r = {"cmd": gid, "exit": 99, "ok": False, "elapsed_s": 0.0,

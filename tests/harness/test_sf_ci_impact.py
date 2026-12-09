@@ -74,7 +74,8 @@ class ImpactTests(unittest.TestCase):
         ]), mock.patch.object(ci, "api", side_effect=[
             {"workflow_runs": [self.run_record()]}, {"jobs": jobs}
         ]):
-            self.assertIsNone(ci.decide("owner/repo", self.head, self.parent, self.now)[0])
+            self.assertEqual(ci.decide("owner/repo", self.head, self.parent, self.now),
+                             (None, "parent CI job/step signature or execution mismatch"))
 
     def test_multi_commit_or_mixed_changes_do_not_query_api(self):
         with mock.patch.object(ci, "git", side_effect=[self.head.encode(), b"c" * 40]), \

@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from sf_gate_plan import resolve_plan, check_packet, php_suite_command
+from sf_gate_plan import resolve_plan, check_packet, packet_error, php_suite_command, run_file_check
 from sf_gate_policy import check_final_plan
 from gates_legacy import GATES_BY_PACKET
 
@@ -44,9 +44,9 @@ class DeclarativePlanTests(unittest.TestCase):
         return resolve_plan("FUTURE-001", self.root, GATES_BY_PACKET)
 
     @staticmethod
-    def extra(gid="EX-check", cmd=None):
-        return {"id": gid, "kind": "shell", "cmd": cmd or ["python", "check.py"],
-                "mandatory": True, "timeout_s": 60}
+    def extra(gid="EX-check"):
+        return {"id": gid, "kind": "file_check", "path": "app/Example.php",
+                "operation": "exists", "mandatory": True, "timeout_s": 60}
 
     def test_common_controls_without_editing_engine(self):
         self.write([])
@@ -89,10 +89,58 @@ class DeclarativePlanTests(unittest.TestCase):
         self.assertIn("STD-typecheck", [g["id"] for g in self.plan()])
         self.assertEqual(check_final_plan("FUTURE-001", self.plan(), self.root), [])
 
-    def test_duplicate_commands_rejected_by_existing_policy(self):
-        self.write([self.extra(cmd=["php", "artisan", "test"])])
-        self.assertIn("FULL_PHP_SUITE_REQUIRED_ONCE",
-                      check_final_plan("FUTURE-001", self.plan(), self.root))
+    def test_arbitrary_commands_and_unreviewed_smoke_paths_rejected(self):
+        for cmd in (["cat", ".env"], ["python", "-c", "print('synthetic')"],
+                    ["php", "artisan", "test"], ["cmd", "/c", "echo", "synthetic"],
+                    ["powershell", "-Command", "Write-Output synthetic"]):
+            self.write([{"id":"EX-shell","kind":"shell","cmd":cmd,
+                         "mandatory":True,"timeout_s":60}])
+            with self.assertRaises(ValueError):
+                self.plan()
+        for path in ("/.env", "//example.invalid", "/api/private", "/docs/?q=secret"):
+            self.write([{"id":"EX-http","kind":"http_serve","path":path,
+                         "mandatory":True,"timeout_s":90}])
+            with self.assertRaises(ValueError):
+                self.plan()
+
+    def test_file_checks_are_bounded_to_safe_source_paths(self):
+        for path in (".env", "app/.env.local", "app/secret.pem", "app/credentials.json",
+                     "app/../config/app.php", "app\\\\config.php", "C:/outside.php",
+                     "app/CON.txt", "public/storage/example.txt", "vendor/file.php"):
+            self.write([dict(self.extra(), path=path)])
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                self.plan()
+
+    def test_native_file_checks_never_return_source_content(self):
+        path = self.root / "app/Example.php"
+        path.parent.mkdir()
+        path.write_text("expected literal; synthetic private marker")
+        visible = mock.Mock(returncode=0, stdout=b"app/Example.php\\0")
+        gate = dict(self.extra(), operation="contains", literals=["expected literal"])
+        self.write([gate])
+        self.assertEqual(self.plan()[3]["kind"], "file_check")
+        with mock.patch("sf_gate_plan.subprocess.run", return_value=visible):
+            result = run_file_check(gate, self.root)
+            self.assertTrue(result["ok"])
+            self.assertNotIn("synthetic private marker", str(result))
+            self.assertFalse(run_file_check(dict(gate, literals=["missing"]), self.root)["ok"])
+            self.assertFalse(run_file_check(dict(gate, operation="not_contains"), self.root)["ok"])
+        visible.stdout = b""
+        with mock.patch("sf_gate_plan.subprocess.run", return_value=visible):
+            self.assertFalse(run_file_check(gate, self.root)["ok"])
+
+    def test_file_checks_reject_redirects(self):
+        target = self.root / "external.txt"
+        target.write_text("synthetic")
+        path = self.root / "app/Example.php"
+        path.parent.mkdir()
+        try:
+            path.symlink_to(target)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        with mock.patch("sf_gate_plan.subprocess.run") as git:
+            self.assertFalse(run_file_check(self.extra(), self.root)["ok"])
+            git.assert_not_called()
 
     def test_missing_malformed_and_duplicate_gate_ids_fail(self):
         self.packet.write_text("# no declaration", encoding="utf-8")
@@ -117,6 +165,8 @@ class DeclarativePlanTests(unittest.TestCase):
             self.assertTrue(check_packet(self.root, "FUTURE-001"))
             git.return_value.stdout = " M AGENTS.md\n"
             self.assertFalse(check_packet(self.root, "FUTURE-001"))
+            self.assertIn("AGENTS.md", packet_error(self.root, "FUTURE-001"))
+            self.assertIn("committed", packet_error(self.root, "FUTURE-001"))
             self.write([], "DRAFT")
             self.assertFalse(check_packet(self.root, "FUTURE-001"))
 

@@ -100,6 +100,7 @@ def decide(repo: str, head: str, before: str, now: dt.datetime) -> tuple[int | N
     if not admin_diff(git("diff", "--raw", "-z", "--no-renames", before, head, "--")):
         return None, "non-administrative or unknown changes"
     runs = api(f"repos/{repo}/actions/workflows/ci.yml/runs?head_sha={before}&event=push&branch=main&status=success&per_page=20")
+    signature_mismatch = False
     for run in runs.get("workflow_runs", []):
         if not full_run(run, before, now):
             continue
@@ -107,7 +108,9 @@ def decide(repo: str, head: str, before: str, now: dt.datetime) -> tuple[int | N
         jobs = api(f"repos/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100")
         if full_jobs(jobs.get("jobs", [])):
             return run_id, "exact parent full CI"
-    return None, "no recent fully executed parent CI"
+        signature_mismatch = True
+    return None, ("parent CI job/step signature or execution mismatch"
+                  if signature_mismatch else "no recent fully executed parent CI")
 
 
 def main() -> None:
