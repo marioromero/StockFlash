@@ -26,6 +26,7 @@ HISTORICAL_PACKETS = frozenset({
 # Reserved names in the existing synthetic sf_verify integration tests.
 SYNTHETIC_TEST_IDS = frozenset({"TEST-001", "DEMO-001"})
 FULL_PHP = ("php", "artisan", "test")
+FULL_PHP_PARALLEL = (*FULL_PHP, "--parallel", "--processes=4")
 NPM_BUILD = ("npm", "run", "build")
 NPM_TYPECHECK = ("npm", "run", "typecheck")
 TYPED_VITE_BUILD = "vue-tsc --noEmit && vite build"
@@ -113,7 +114,7 @@ def check_final_plan(packet: str, gates: list[dict], root: Path) -> list[str]:
             continue
         tokens = tuple(cmd)
         if tokens[:3] == FULL_PHP:
-            if _required_command(gate, FULL_PHP):
+            if _required_command(gate, FULL_PHP) or _required_command(gate, FULL_PHP_PARALLEL):
                 full_php += 1
             else:
                 focused_php.append(gate.get("id", "UNKNOWN"))

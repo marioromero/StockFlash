@@ -48,7 +48,6 @@ abstract class CustomerTestCase extends TestCase
             'privacy.blind_index_key' => str_repeat('b', 64),
         ]);
 
-        $this->artisan('migrate')->run();
         $this->seed(RolesAndPermissionsSeeder::class);
         $this->seed(PlanDefinitionsSeeder::class);
         $this->setLicense();

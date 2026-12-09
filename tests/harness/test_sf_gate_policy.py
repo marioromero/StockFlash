@@ -51,6 +51,16 @@ class GatePlanTest(unittest.TestCase):
     def test_valid_future_packet_uses_one_full_php_and_typed_build(self):
         self.assertEqual(self.verify(self.plan()), [])
 
+    def test_parallel_full_suite_counts_once_and_rejects_filters(self):
+        plan = self.plan()
+        plan[1]["cmd"] = list(gp.FULL_PHP_PARALLEL)
+        self.assertEqual(self.verify(plan), [])
+        self.assertIn("FULL_PHP_SUITE_REQUIRED_ONCE", self.verify(
+            plan + [gate("duplicate", list(gp.FULL_PHP))]))
+        plan[1]["cmd"] += ["--filter", "Example"]
+        self.assertIn("FULL_PHP_SUITE_REQUIRED_ONCE", self.verify(plan))
+        self.assertIn("REDUNDANT_FINAL_PHP_TARGETED_TESTS", self.verify(plan))
+
     def test_inventory_targeted_gate_is_rejected_but_still_unmodified(self):
         plan = self.plan()
         extra = gate("inventory", ["php", "artisan", "test", "tests/Feature/Inventory"])

@@ -87,7 +87,7 @@ def _exclude_evidence(feature: str, name: str) -> bool:
     )
 
 
-def fingerprint(feature: str, root: Path = ROOT) -> dict:
+def fingerprint(feature: str, root: Path = ROOT, *, build_scope: bool = False) -> dict:
     """Hash the complete Git-visible source tree, including untracked files.
 
     Deliberately conservative: unrelated tracked changes invalidate reuse.
@@ -100,7 +100,7 @@ def fingerprint(feature: str, root: Path = ROOT) -> dict:
     raw = _run_git(root, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
     names = sorted({os.fsdecode(item) for item in raw.split(b"\0") if item})
     digest = hashlib.sha256()
-    digest.update(b"SF-QAEFF1\0" + head.encode("ascii") + b"\0")
+    digest.update((b"SF-QAEFF-BUILD1\0" if build_scope else b"SF-QAEFF1\0") + head.encode("ascii") + b"\0")
     count = 0
     for name in names:
         normalized = name.replace("\\", "/")
@@ -112,6 +112,11 @@ def fingerprint(feature: str, root: Path = ROOT) -> dict:
                or p.endswith((".pem", ".key", ".p12", ".pfx")) for p in parts):
             raise RuntimeError("SENSITIVE_PATH_IN_GIT")
         path = root / normalized
+        # Only PHP test sources are outside the reviewed frontend build scope.
+        # Never exclude symlinks or arbitrary docs/backend/application files.
+        if build_scope and not path.is_symlink() and (path.is_file() or not path.exists()) and (normalized == "tests/TestCase.php" or
+                re.fullmatch(r"tests/(?:Feature|Unit)/.+\.php", normalized)):
+            continue
         digest.update(os.fsencode(normalized) + b"\0")
         if path.is_symlink():
             digest.update(b"SYMLINK\0" + os.fsencode(os.readlink(path)) + b"\0")
@@ -139,8 +144,8 @@ def invalidate(feature: str, root: Path = ROOT) -> None:
     _cache_path(feature, root).unlink(missing_ok=True)
 
 
-def record_success(feature: str, before: dict, report: Path, root: Path = ROOT) -> bool:
-    """Write proof only after the runner executed every gate with GATES_PASS."""
+def record_success(feature: str, before: dict, report: Path, root: Path = ROOT, *, reused_build: dict | None = None) -> bool:
+    """Write exact-tree proof for all executed or independently proven gates."""
     _valid_feature(feature)
     root = Path(root).resolve()
     if before != fingerprint(feature, root):
@@ -162,6 +167,12 @@ def record_success(feature: str, before: dict, report: Path, root: Path = ROOT) 
         "report": report.name,
         "report_sha256": hashlib.sha256(contents).hexdigest(),
     }
+    if reused_build is not None:
+        from sf_incremental import valid_proof
+        if not valid_proof(feature, reused_build, root):
+            return False
+        proof["created_at"] = min(proof["created_at"], reused_build["created_at"])
+        proof["reused_build"] = reused_build
     path = _cache_path(feature, root)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
@@ -224,4 +235,11 @@ def check(feature: str, root: Path = ROOT, now: float | None = None) -> tuple[bo
             state["digest"] != proof.get("fingerprint") or
             state["file_count"] != proof.get("file_count")):
         return False, "SOURCE_CHANGED", None
+    if "reused_build" in proof:
+        try:
+            from sf_incremental import valid_proof
+            if not valid_proof(feature, proof["reused_build"], root, now=reference_now):
+                return False, "REUSED_BUILD_UNVERIFIED", None
+        except Exception:
+            return False, "REUSED_BUILD_UNVERIFIED", None
     return True, "REUSE_VALID", name

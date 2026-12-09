@@ -14,7 +14,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  impact:
+    name: Administrative impact proof
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      reuse: ${{ steps.proof.outputs.reuse }}
+    steps:
+      - name: Checkout current and parent
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 2
+      - name: Classify administrative changes and check exact parent CI
+        id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SF_BEFORE: ${{ github.event.before }}
+        run: python3 scripts/sf_ci_impact.py
+
   php:
+    needs: impact
+    if: ${{ always() && !cancelled() && (needs.impact.result != 'success' || needs.impact.outputs.reuse != 'true') }}
     name: PHP 8.3 test
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -37,32 +61,14 @@ jobs:
       - name: Install PHP dependencies
         run: composer install --no-progress --prefer-dist
       - name: Run PHP tests
-        run: php artisan test
+        run: php artisan test --parallel --processes=4
 
-  node:
-    name: Node 24 typecheck + build
+  frontend:
+    needs: impact
+    if: ${{ always() && !cancelled() && (needs.impact.result != 'success' || needs.impact.outputs.reuse != 'true') }}
+    name: Node 24 typecheck + build + smoke
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Setup Node 24
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "24"
-          cache: npm
-      - name: Install Node dependencies
-        run: npm ci
-      - name: Typecheck
-        run: npm run typecheck
-      - name: Build
-        run: npm run build
-
-  smoke:
-    name: Smoke GET / es-CL
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    needs: [php, node]
     env:
       APP_ENV: testing
       APP_KEY: "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
@@ -89,7 +95,10 @@ jobs:
         run: composer install --no-progress --prefer-dist
       - name: Install Node dependencies
         run: npm ci
-      - name: Build frontend
+      - name: Verify typecheck is included in build
+        run: |
+          node -e 'const s = require("./package.json").scripts; if (s.build !== "vue-tsc --noEmit && vite build" || s.typecheck !== "vue-tsc --noEmit") { console.error("Unexpected build/typecheck scripts; review CI coverage"); process.exit(1); }'
+      - name: Typecheck and build frontend
         run: npm run build
       - name: Serve and check GET /
         shell: bash

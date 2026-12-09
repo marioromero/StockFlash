@@ -1,6 +1,6 @@
 # StockFlash — QA efficiency Phase B (future packet gate plans)
 
-Status: isolated PR; owner request 2026-11-20. Does not alter active INVTRANSFER-001 or any legacy gate list.
+Reference: implemented coverage-policy rationale and historical measurements. Routine instructions and authoring schema live in WORKFLOW-EFFICIENCY; approved legacy gate lists remain unchanged.
 
 ## Two post-Phase-A samples, observational only
 | Report | Focused inventory | Complete PHP | Standalone TS | Build |
@@ -13,8 +13,10 @@ Measured redundant targeted PHP gate time **95.3s across two reports**. The full
 INVTRANSFER's earlier 12:28 failed run and its corrective final run are not classified as waste: distinct candidates/failures require full mandatory checks. There is no local HTIME JSONL in GitHub and no real model usage attribution; avoid claims about elapsed model inference or token savings. Exact-SHA GitHub CI is a separate mandatory cross-environment control, never a duplicate to skip.
 
 ## Executable future-only policy
+New product packets use the declared `stockflash-gates` extras list in the approved packet and automatically receive the shared mandatory gates from `sf_gate_plan.py`. This changes plan authoring, not the required coverage. See WORKFLOW-EFFICIENCY for the current authoring schema; do not extend the historical mapping.
+
 - Existing `GATES_BY_PACKET` entries remain EXACTLY as approved. `sf_gate_policy.py` has a fixed one-time legacy allowlist, not a dynamic list that auto-exempts new packets.
-- New feature packet final gates MUST include exactly one mandatory `php artisan test`; it covers `tests/Unit` and `tests/Feature` via the existing `phpunit.xml`. Targeted PHPUnit commands run during implementation and optional adversarial QA only, not as redundant final replay.
+- New feature packet final gates MUST include exactly one mandatory complete PHP suite (`php artisan test` or the reviewed `php artisan test --parallel --processes=4`); it covers `tests/Unit` and `tests/Feature` via the existing `phpunit.xml`. Targeted PHPUnit commands run during implementation and optional adversarial QA only, not as redundant final replay.
 - New packet final gates MUST include exactly one mandatory `npm run build`. With existing `package.json` build script `vue-tsc --noEmit && vite build`, that is both typecheck and compilation; do not add a second final `npm run typecheck`. If `build` script changes, a separate mandatory typecheck gate is required until the checker can verify safe combined coverage.
 - The checker runs BEFORE candidate proof reuse and BEFORE costly gates; rejects invalid/new duplicate final gate lists with explicit errors, never silently drops a test command and never treats a skipped test as PASS. Its checks are limited to static package scripts and default PHPUnit suite roots; if new tests lie outside these roots, their inclusion remains an explicit packet acceptance requirement.
 - Preserve all separate contract, authorization, security, schema, diff, QA independent, publisher, HTTP smoke and exact-SHA CI controls. Do not disable old gates, change historical reports or alter application tests. Fallback on uncertain coverage is to restore separate checks and rerun, not omit verification.
