@@ -16,7 +16,7 @@ import sf_timeline
 
 
 class FailFastTests(unittest.TestCase):
-    def run_plan(self, gates, failures=(), extra_args=()):
+    def run_plan(self, gates, failures=(), extra_args=(), source_changes=False):
         feature = "TEST-001"
         guide = {"label": "GUIA", "status": "GUIA_ACTUALIZADA"}
         roadmap = {"label": "ROADMAP", "status": "ROADMAP_ACTUALIZADA"}
@@ -48,7 +48,7 @@ class FailFastTests(unittest.TestCase):
                   mock.patch.object(sf_verify, "roadmap_handoff", return_value=roadmap),
                   mock.patch.object(sf_verify, "write_report", side_effect=report),
                   mock.patch.object(sf_evidence, "invalidate") as invalidate,
-                  mock.patch.object(sf_evidence, "fingerprint", return_value={"fixture": True}),
+                  mock.patch.object(sf_evidence, "fingerprint", side_effect=[{"fixture": True}, {"fixture": not source_changes}]),
                   mock.patch.object(sf_evidence, "record_success", return_value=True) as proof,
                   mock.patch.object(sf_timeline, "begin_span", return_value=None),
                   mock.patch.object(sf_timeline, "record_gate") as timed,
@@ -92,6 +92,13 @@ class FailFastTests(unittest.TestCase):
                          (0, ["STATIC", "PHP", "BUILD"], "GATES_PASS",
                           ["STATIC", "PHP", "BUILD"], True))
         self.assertTrue(all(r["ok"] for r in results))
+
+    def test_source_change_during_successful_gates_blocks_verdict_and_proof(self):
+        rc, calls, results, verdict, report, timed, proof = self.run_plan(
+            [self.gate("STATIC"), self.gate("PHP")], source_changes=True)
+        self.assertEqual((rc, calls, verdict, proof), (1, ["STATIC", "PHP"], "GATES_FAIL", False))
+        self.assertTrue(all(r["ok"] for r in results))
+        self.assertIn("Veredicto: **GATES_FAIL**", report)
 
     def test_explicit_no_build_cannot_pass_or_write_proof(self):
         gates = [self.gate("G3-build"), self.gate("LATER")]

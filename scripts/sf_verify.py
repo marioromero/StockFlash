@@ -539,12 +539,14 @@ def main() -> int:
     if packet not in GATES_BY_PACKET:
         try:
             import sf_incremental as incremental
+            # Consume any previous proof before attempting input discovery.
+            # Failure to discover inputs must not leave stale proof on disk.
+            previous_build = incremental.load(packet, ROOT) if args.reuse_evidence and not args.no_build else None
+            incremental.invalidate(packet, ROOT)
             if args.reuse_evidence and not args.no_build and evidence_before is not None:
                 build_before = incremental.input_state(packet, ROOT)
-                build_proof = incremental.load(packet, ROOT)
-                if not incremental.valid_proof(packet, build_proof, ROOT, inputs=build_before):
-                    build_proof = None
-            incremental.invalidate(packet, ROOT)
+                if incremental.valid_proof(packet, previous_build, ROOT, inputs=build_before):
+                    build_proof = previous_build
         except Exception:
             build_before = build_proof = None
 
@@ -633,13 +635,17 @@ def main() -> int:
 
         mandatory_fail = [r for r in results if r.get("mandatory") and not r["ok"]]
         verdict = "GATES_PASS" if not mandatory_fail else "GATES_FAIL"
-        if reused_build is not None:
+        if verdict == "GATES_PASS" and evidence_before is not None:
             try:
-                if evidence_before != evidence.fingerprint(packet, ROOT) or not incremental.valid_proof(packet, reused_build, ROOT):
+                if evidence_before != evidence.fingerprint(packet, ROOT):
                     verdict = "GATES_FAIL"
-                    print("FAIL: reused build or candidate changed during verification; rerun full gates.")
+                    print("FAIL: candidate changed during verification; rerun full gates.")
+                elif reused_build is not None and not incremental.valid_proof(packet, reused_build, ROOT):
+                    verdict = "GATES_FAIL"
+                    print("FAIL: original build proof changed or expired; rerun full gates.")
             except Exception:
                 verdict = "GATES_FAIL"
+                print("FAIL: candidate identity no longer verifiable; rerun full gates.")
     except BaseException:
         if telemetry_started and end_span is not None:
             try:
